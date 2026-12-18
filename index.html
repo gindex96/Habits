@@ -387,6 +387,23 @@ nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width
       <button class="primary" id="addHabit" type="button">إضافة</button>
     </div>
     <div class="card">
+      <h2>التنبيهات</h2>
+      <p class="note">تنبيهات باسم التطبيق تُرسل من GitHub، وقد توصل قبل وقتها أو بعده بدقايق.</p>
+      <div class="stack">
+        <div class="rline"><small>القراءة</small><span>يوميًا 9:00 م</span></div>
+        <div class="rline"><small>سجّل يومك</small><span>يوميًا 10:30 م</span></div>
+        <div class="rline"><small>وقت النوم</small><span>يوميًا 11:55 م</span></div>
+        <div class="rline"><small>النادي</small><span>الأحد والثلاثاء والخميس 5:00 م</span></div>
+      </div>
+      <button class="primary" id="pushOn" type="button">فعّل التنبيهات على هذا الجوال</button>
+      <p class="note" id="pushMsg"></p>
+      <div class="stack" id="pushBox" hidden>
+        <textarea id="pushCfg" rows="3" readonly dir="ltr" aria-label="رمز التنبيهات"></textarea>
+        <button class="ghost" id="pushCopy" type="button">نسخ الرمز</button>
+        <p class="note">الصق الرمز في GitHub: المستودع ← Settings ← Secrets and variables ← Actions ← New repository secret، والاسم PUSH_CONFIG. الرمز خاص بجوالك، فلا ترسله لأحد ولا تلصقه في أي محادثة.</p>
+      </div>
+    </div>
+    <div class="card">
       <details><summary>نسخ احتياطي</summary>
         <div style="display:grid;gap:8px;margin-top:8px">
           <button class="ghost" id="exportBtn" type="button">نسخ البيانات (JSON)</button>
@@ -1177,6 +1194,30 @@ $("exportBtn").onclick=async()=>{const s=JSON.stringify(state);const m=$("ioMsg"
   try{await navigator.clipboard.writeText(s);m.textContent="تم النسخ إلى الحافظة."}catch(e){$("importBox").value=s;m.textContent="انسخ النص من المربع."}};
 $("importBtn").onclick=()=>{const m=$("ioMsg");try{const p=JSON.parse($("importBox").value);
   if(!p.habits||!p.days)throw 0;state=Object.assign({vow:{start:null,best:0},payments:{},books:[],lib:{goal:12},reviews:{},sug:{last:null},v:2},p);migrate();save();m.textContent="تم الاستيراد.";renderAll()}catch(e){m.textContent="الصيغة غير صحيحة."}};
+
+/* ---------- notifications: web push, sent by a scheduled job in the GitHub repo ---------- */
+// The phone makes its own key pair and subscription; together they form one secret the sender needs.
+const PUSHKEY="habits-push",b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const pushMsg=t=>{$("pushMsg").textContent=t};
+function showPushCfg(){let c=null;try{c=localStorage.getItem(PUSHKEY)}catch(e){}$("pushBox").hidden=!c;if(c)$("pushCfg").value=c}
+$("pushOn").onclick=async()=>{
+  const need="التنبيهات تشتغل فقط من التطبيق المضاف للشاشة الرئيسية (iOS 16.4 أو أحدث). افتحه من هناك وجرّب.";
+  try{
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){pushMsg(need);return}
+    const perm=await Notification.requestPermission();
+    if(perm!=="granted"){pushMsg("الإشعارات غير مسموحة. فعّلها من إعدادات الجوال ← الإشعارات ← صانع العادات، ثم جرّب.");return}
+    pushMsg("لحظة…");
+    const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(()=>r(null),6000))]);
+    if(!reg){pushMsg(need);return}
+    const old=await reg.pushManager.getSubscription();if(old)await old.unsubscribe();
+    const kp=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign"]);
+    const pubRaw=await crypto.subtle.exportKey("raw",kp.publicKey),jwk=await crypto.subtle.exportKey("jwk",kp.privateKey);
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pubRaw});
+    try{localStorage.setItem(PUSHKEY,JSON.stringify({sub:sub.toJSON(),pub:b64u(pubRaw),priv:jwk.d}))}catch(e){}
+    showPushCfg();pushMsg("تم التفعيل على هذا الجوال. باقي خطوة وحدة: انسخ الرمز وحطه في GitHub.");
+  }catch(e){pushMsg("ما قدرت أفعّلها: "+((e&&e.message)||e))}};
+$("pushCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("pushCfg").value);pushMsg("تم النسخ.")}catch(e){$("pushCfg").select();pushMsg("حدد النص وانسخه يدويًا.")}};
+showPushCfg();
 
 /* ---------- nav ---------- */
 const TITLES={today:["اليوم","عاداتك الأساسية"],extra:["الإضافية","عادات جانبية تسجّلها متى ما سويتها"],progress:["التقدّم","أسبوعك وشهرك وتحليلاتك"],library:["المكتبة","كتبك وتقدّمك وإنجازاتك"],habits:["الإعدادات","فعّل وأخفِ وعدّل عاداتك"]};

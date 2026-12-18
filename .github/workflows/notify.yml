@@ -1,0 +1,28 @@
+name: Habit notifications
+
+# Times are UTC (Riyadh is UTC+3) and set a few minutes early, because scheduled runs often start late.
+on:
+  schedule:
+    - cron: "52 17 * * *"      # reading, 9:00 pm Riyadh
+    - cron: "22 19 * * *"      # log the day, 10:30 pm
+    - cron: "47 20 * * *"      # bedtime, 11:55 pm
+    - cron: "52 13 * * 0,2,4"  # gym, 5:00 pm Sun/Tue/Thu
+  workflow_dispatch:
+  push:
+    paths:
+      - "push/test.txt"
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save web-push@3
+      - run: node push/send.js
+        env:
+          PUSH_CONFIG: ${{ secrets.PUSH_CONFIG }}
+          EVENT_NAME: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
